@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EOC Status Board | Kedah Earthquake Response</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+     integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+     crossorigin=""/>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a; /* Slate 900 */
+            color: #e2e8f0; /* Slate 200 */
+        }
+        .font-mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        
+        /* Custom Status Animations */
+        .blink-red {
+            animation: blink-animation 2s infinite;
+        }
+        @keyframes blink-animation {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        /* Map Container override for Leaflet */
+        #map {
+            background-color: #1e293b;
+            z-index: 1;
+        }
+
+        /* Custom Leaflet Marker Styles to match previous design */
+        .custom-div-icon {
+            background: transparent;
+            border: none;
+        }
+        
+        /* Leaflet Popup Dark Mode Overrides */
+        .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+            background-color: #1e293b; /* Slate 800 */
+            color: #e2e8f0;
+            border: 1px solid #334155;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.5);
+        }
+        .leaflet-popup-content {
+            margin: 10px;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem;
+        }
+        .leaflet-container a.leaflet-popup-close-button {
+            color: #94a3b8;
+        }
+
+        /* Status Badges */
+        .badge-red { @apply bg-red-900 text-red-200 border border-red-700; }
+        .badge-amber { @apply bg-amber-900 text-amber-200 border border-amber-700; }
+        .badge-grey { @apply bg-gray-700 text-gray-300 border border-gray-600; }
+        
+        .card {
+            background-color: #1e293b; /* Slate 800 */
+            border: 1px solid #334155; /* Slate 700 */
+            border-radius: 0.5rem;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Scanline effect */
+        .scanline {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(to bottom, transparent 50%, rgba(0, 0, 0, 0.1) 51%);
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 100;
+            opacity: 0.3;
+        }
+        
+        /* Pulse Animation for Epicenter */
+        .epicenter-pulse {
+            position: relative;
+            width: 100%;
+            height: 100%;
+        }
+        .epicenter-ring {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background-color: rgba(239, 68, 68, 0.5);
+            animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+        }
+    </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden relative">
+    <div class="scanline"></div>
+
+    <!-- HEADER -->
+    <header class="bg-slate-900 border-b border-slate-700 p-3 flex justify-between items-center shadow-lg z-20">
+        <div class="flex items-center gap-4">
+            <div class="h-10 w-10 bg-yellow-600 rounded flex items-center justify-center border border-yellow-500 shadow-lg shadow-yellow-900/20">
+                <i class="ph ph-shield-warning text-2xl text-red-900"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-white leading-tight">EOC STATUS BOARD: KEDAH</h1>
+                <p class="text-xs text-slate-400 uppercase tracking-wider font-mono">Op. Gunung Jerai Earthquake</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-8">
+            <div class="text-center">
+                <p class="text-[9px] text-slate-500 uppercase font-bold tracking-widest">Incident Level</p>
+                <div class="flex items-center gap-2 bg-slate-800 px-3 py-1 rounded border border-slate-700">
+                    <span class="h-2 w-2 rounded-full bg-red-500 blink-red shadow-[0_0_8px_rgba(239,68,68,0.8)]"></span>
+                    <span class="text-sm font-bold text-red-400">LEVEL 3 (RESPONSE)</span>
+                </div>
+            </div>
+            
+            <div class="text-center border-l border-slate-700 pl-6">
+                <p class="text-[9px] text-slate-500 uppercase font-bold tracking-widest">Op Period</p>
+                <p class="text-sm font-mono text-blue-300">21:00 – 09:00</p>
+            </div>
+
+            <div class="text-center border-l border-slate-700 pl-6">
+                <p class="text-[9px] text-slate-500 uppercase font-bold tracking-widest">Local Time</p>
+                <p class="text-xl font-mono font-bold text-white tabular-nums" id="clock">21:10:00</p>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="flex-1 grid grid-cols-12 gap-3 p-3 overflow-hidden">
+        
+        <!-- LEFT COLUMN: SUMMARY & HUMAN IMPACT (3/12) -->
+        <div class="col-span-12 lg:col-span-3 flex flex-col gap-3 overflow-y-auto pr-1">
+            
+            <!-- Situation Summary -->
+            <div class="card p-3">
+                <div class="flex items-center gap-2 mb-2 border-b border-slate-700 pb-2">
+                    <i class="ph ph-warning-circle text-amber-500"></i>
+                    <h2 class="font-bold text-xs uppercase tracking-wider text-slate-300">Situation Summary</h2>
+                </div>
+                <ul class="space-y-2 text-xs">
+                    <li class="flex justify-between border-b border-slate-800 pb-1">
+                        <span class="text-slate-500">Event</span>
+                        <span class="font-semibold text-white">Mag 6.7 Earthquake</span>
+                    </li>
+                    <li class="flex justify-between border-b border-slate-800 pb-1">
+                        <span class="text-slate-500">Epicenter</span>
+                        <span class="font-semibold text-white">Jerai Hill (G. Jerai)</span>
+                    </li>
+                    <li class="flex justify-between border-b border-slate-800 pb-1">
+                        <span class="text-slate-500">Time</span>
+                        <span class="font-semibold text-white font-mono">18:12 HRS</span>
+                    </li>
+                    <li class="flex justify-between">
+                        <span class="text-slate-500">Districts</span>
+                        <span class="font-semibold text-white">Yan, Kuala Muda</span>
+                    </li>
+                </ul>
+            </div>
+
+            <!-- HUMAN IMPACT CARD -->
+            <div class="card p-3 border-l-4 border-l-red-600">
+                <div class="flex items-center justify-between mb-3 border-b border-slate-700 pb-2">
+                    <div class="flex items-center gap-2">
+                        <i class="ph ph-heartbeat text-red-500 animate-pulse"></i>
+                        <h2 class="font-bold text-xs uppercase tracking-wider text-white">Human Impact</h2>
+                    </div>
+                    <span class="text-[10px] bg-red-950 text-red-400 px-1 rounded border border-red-900">PRELIMINARY</span>
+                </div>
+                
+                <div class="grid grid-cols-3 gap-2 text-center mb-2">
+                    <!-- Fatalities -->
+                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
+                        <div class="text-2xl font-bold font-mono text-white">0</div>
+                        <div class="text-[9px] uppercase text-slate-500 font-bold">Fatalities</div>
+                    </div>
+                    <!-- Injuries -->
+                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
+                        <div class="text-2xl font-bold font-mono text-amber-400">120+</div>
+                        <div class="text-[9px] uppercase text-slate-500 font-bold">Injuries</div>
+                    </div>
+                    <!-- Unknown -->
+                    <div class="bg-slate-900 rounded p-2 border border-slate-700">
+                        <div class="text-2xl font-bold font-mono text-gray-400">TBD</div>
+                        <div class="text-[9px] uppercase text-slate-500 font-bold">Missing</div>
+                    </div>
+                </div>
+                
+                <div class="text-[10px] text-slate-400 bg-slate-900 p-2 rounded">
+                    <strong class="text-amber-500">NOTES:</strong> Injuries rising at HSB & Yan Clinic. 2 Staff injured at Gurun Warehouse. Status of LTC facility residents unknown.
+                </div>
+            </div>
+
+            <!-- Incident Objectives -->
+            <div class="card p-3 flex-1">
+                <div class="flex items-center gap-2 mb-3 border-b border-slate-700 pb-2">
+                    <i class="ph ph-target text-green-500"></i>
+                    <h2 class="font-bold text-xs uppercase tracking-wider text-slate-300">Incident Objectives</h2>
+                </div>
+                <div class="space-y-3 overflow-y-auto flex-1">
+                    <div class="flex gap-2 items-start p-2 bg-slate-900/50 rounded border border-slate-800">
+                        <span class="h-4 w-4 rounded bg-slate-700 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">1</span>
+                        <div>
+                            <p class="text-xs font-bold text-white">Life Safety (Yan)</p>
+                            <p class="text-[10px] text-slate-400">Evacuate injured from Jerai foothills. Stabilize Yan Clinic.</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 items-start p-2 bg-slate-900/50 rounded border border-slate-800">
+                        <span class="h-4 w-4 rounded bg-slate-700 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">2</span>
+                        <div>
+                            <p class="text-xs font-bold text-white">Communication</p>
+                            <p class="text-[10px] text-slate-400">Restore comms with Pendang & Sik districts.</p>
+                        </div>
+                    </div>
+                    <div class="flex gap-2 items-start p-2 bg-slate-900/50 rounded border border-slate-800">
+                        <span class="h-4 w-4 rounded bg-slate-700 flex items-center justify-center text-[9px] font-bold shrink-0 mt-0.5">3</span>
+                        <div>
+                            <p class="text-xs font-bold text-white">Transport</p>
+                            <p class="text-[10px] text-slate-400">Clear Route K1 (Coast Road) for ambulances.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- CENTER COLUMN: INTERACTIVE MAP & CRITICAL ISSUES (6/12) -->
+        <div class="col-span-12 lg:col-span-6 flex flex-col gap-3">
+            
+            <!-- Map Visualization -->
+            <div class="card h-3/4 w-full flex flex-col relative border-blue-900/30">
+                <div class="p-2 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                    <div class="flex items-center gap-2">
+                        <i class="ph ph-map-trifold text-blue-400"></i>
+                        <span class="font-bold text-xs text-white uppercase tracking-wider">Operational Map: Kedah State</span>
+                    </div>
+                    <div class="flex gap-2 items-center">
+                        <span class="text-[9px] text-slate-400"><span class="w-2 h-2 rounded-full bg-green-500 inline-block mr-1"></span>LIVE FEED</span>
+                    </div>
+                </div>
+                
+                <!-- Leaflet Map Container -->
+                <div class="flex-1 w-full relative z-0" id="map"></div>
+            </div>
+
+            <!-- Critical Resource Requests -->
+            <div class="card h-1/4 p-3 overflow-y-auto">
+                <div class="flex items-center gap-2 mb-2 border-b border-slate-700 pb-1">
+                    <i class="ph ph-lightning text-yellow-500"></i>
+                    <h2 class="font-bold text-xs uppercase tracking-wider text-slate-300">Priority Intelligence Requirements (PIR)</h2>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                    <div class="bg-slate-900/50 p-2 rounded border-l-2 border-orange-500">
+                        <div class="flex justify-between items-start">
+                            <span class="font-bold text-xs text-orange-200">Route K1 (Coastal)</span>
+                            <span class="text-[9px] bg-orange-900/50 text-orange-200 px-1 rounded">PIR #1</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1">Is the ambulance route from Yan to Alor Setar passable?</p>
+                    </div>
+                    <div class="bg-slate-900/50 p-2 rounded border-l-2 border-red-500">
+                        <div class="flex justify-between items-start">
+                            <span class="font-bold text-xs text-red-200">HSB Staffing</span>
+                            <span class="text-[9px] bg-red-900/50 text-red-200 px-1 rounded">CRITICAL</span>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1">Surge capacity required within 2 hours for triage.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COLUMN: FACILITY MATRIX (3/12) -->
+        <div class="col-span-12 lg:col-span-3 flex flex-col overflow-hidden">
+            <div class="card h-full flex flex-col">
+                <div class="p-3 border-b border-slate-700 flex justify-between items-center bg-slate-800/50">
+                    <div class="flex items-center gap-2">
+                        <i class="ph ph-buildings text-purple-400"></i>
+                        <span class="font-bold text-xs uppercase text-white">Facility Status</span>
+                    </div>
+                </div>
+                
+                <div class="flex-1 overflow-y-auto p-2 space-y-2 custom-scrollbar">
+                    
+                    <!-- Acute Care -->
+                    <div class="bg-slate-900 border border-amber-700/40 rounded p-2 hover:bg-slate-800 transition-colors cursor-pointer" onclick="map.flyTo([6.1248, 100.3678], 12)">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-xs text-white">HSB (Alor Setar)</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/50 text-amber-200 border border-amber-800">AMBER</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[10px] mb-1">
+                            <div class="text-slate-400">Power: <span class="text-white">Generator</span></div>
+                            <div class="text-slate-400">Comms: <span class="text-white">Radio</span></div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 mt-1">
+                            <span class="text-blue-400 font-bold">NEED:</span> Surge staff.
+                        </div>
+                    </div>
+
+                    <!-- CHU #1 -->
+                    <div class="bg-slate-900 border border-red-700/40 rounded p-2 hover:bg-slate-800 transition-colors shadow-[0_0_10px_rgba(185,28,28,0.1)] cursor-pointer" onclick="map.flyTo([5.8000, 100.3740], 12)">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-xs text-white">Yan Clinic</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-red-900/50 text-red-200 border border-red-800 blink-red">RED</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[10px] mb-1">
+                            <div class="text-slate-400">Power: <span class="text-red-500 font-bold">OFF</span></div>
+                            <div class="text-slate-400">Comms: <span class="text-white">Intermittent</span></div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 mt-1">
+                            <span class="text-blue-400 font-bold">ACTION:</span> Evacuate.
+                        </div>
+                    </div>
+
+                    <!-- CHU #2 -->
+                    <div class="bg-slate-900 border border-slate-700/40 rounded p-2 opacity-75 hover:opacity-100 transition-opacity cursor-pointer" onclick="map.flyTo([5.6439, 100.4916], 12)">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-xs text-white">HSAH (Sg. Petani)</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-400 border border-slate-700">NO CONTACT</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[10px] mb-1">
+                            <div class="text-slate-400">Power: <span class="text-slate-600">?</span></div>
+                            <div class="text-slate-400">Comms: <span class="text-slate-600">?</span></div>
+                        </div>
+                        <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 mt-1">
+                            <span class="text-blue-400 font-bold">ACTION:</span> Dispatch runner.
+                        </div>
+                    </div>
+
+                    <!-- Warehouse -->
+                    <div class="bg-slate-900 border border-amber-700/40 rounded p-2 hover:bg-slate-800 transition-colors cursor-pointer" onclick="map.flyTo([5.8170, 100.4764], 12)">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-xs text-white">Gurun Warehouse</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-900/50 text-amber-200 border border-amber-800">AMBER</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400">
+                            Shelving collapsed. 2 Injured.
+                        </div>
+                        <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 mt-1">
+                            <span class="text-blue-400 font-bold">ACTION:</span> Clear debris.
+                        </div>
+                    </div>
+
+                    <!-- LTC Facility -->
+                    <div class="bg-slate-900 border border-slate-700/40 rounded p-2 opacity-75 hover:opacity-100 transition-opacity cursor-pointer" onclick="map.flyTo([5.9928, 100.4795], 12)">
+                        <div class="flex justify-between items-center mb-1">
+                            <span class="font-bold text-xs text-white">Pendang LTC Fac.</span>
+                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-400 border border-slate-700">NO CONTACT</span>
+                        </div>
+                        <div class="text-[10px] text-slate-400 border-t border-slate-800 pt-1 mt-1">
+                            <span class="text-blue-400 font-bold">ACTION:</span> Priority Check.
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="bg-slate-900 border-t border-slate-700 p-2 px-4 flex justify-between items-center text-[10px] text-slate-500 font-mono">
+        <div><i class="ph-fill ph-check-circle text-green-500 mr-1"></i>SYSTEM ONLINE</div>
+        <div>DATA SOURCE: KEDAH STATE HEALTH DEPT | LAST SYNC: T-00:00:00</div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+     integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+     crossorigin=""></script>
+
+    <script>
+        // --- CLOCK SCRIPT ---
+        let hours = 21;
+        let minutes = 10;
+        let seconds = 0;
+
+        function updateClock() {
+            seconds++;
+            if (seconds >= 60) { seconds = 0; minutes++; if (minutes >= 60) { minutes = 0; hours++; if (hours >= 24) hours = 0; } }
+            const h = hours.toString().padStart(2, '0');
+            const m = minutes.toString().padStart(2, '0');
+            const s = seconds.toString().padStart(2, '0');
+            document.getElementById('clock').innerText = `${h}:${m}:${s}`;
+        }
+        setInterval(updateClock, 1000);
+
+        // --- MAP SCRIPT ---
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initialize map centered on Kedah (Between Jerai and Alor Setar)
+            var map = L.map('map').setView([5.95, 100.45], 9);
+
+            // Dark Mode Tiles (CartoDB Dark Matter)
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+                subdomains: 'abcd',
+                maxZoom: 19
+            }).addTo(map);
+
+            // Custom Icon Factory
+            function createIcon(iconHtml, className) {
+                return L.divIcon({
+                    className: 'custom-div-icon',
+                    html: iconHtml,
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 15]
+                });
+            }
+
+            // 1. EPICENTER (Gunung Jerai)
+            var epicenterIcon = L.divIcon({
+                className: 'custom-div-icon',
+                html: `<div class="relative flex items-center justify-center h-16 w-16 -translate-x-1/2 -translate-y-1/2">
+                        <span class="absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-20 animate-ping"></span>
+                        <span class="absolute inline-flex h-2/3 w-2/3 rounded-full bg-red-500 opacity-40 animate-ping" style="animation-delay: 0.2s"></span>
+                        <span class="relative inline-flex rounded-full h-3 w-3 bg-red-600 border border-white shadow-[0_0_10px_#f87171]"></span>
+                       </div>`,
+                iconSize: [64, 64],
+                iconAnchor: [32, 32]
+            });
+            L.marker([5.7967, 100.4346], {icon: epicenterIcon}).addTo(map)
+             .bindPopup("<strong>EPICENTER: Gunung Jerai</strong><br>Mag 6.7<br>Depth: 10km");
+
+            // 2. ACUTE CARE (HSB Alor Setar)
+            var hospitalIcon = createIcon(`<i class="ph-fill ph-hospital text-2xl text-amber-500 drop-shadow-lg"></i>`);
+            L.marker([6.1248, 100.3678], {icon: hospitalIcon}).addTo(map)
+             .bindPopup("<strong>HSB (Alor Setar)</strong><br>Status: <span class='text-amber-500'>Amber</span><br>Needs: Surge Staff");
+
+            // 3. YAN CLINIC (Critical)
+            var yanIcon = createIcon(`<i class="ph-fill ph-first-aid text-2xl text-red-500 drop-shadow-lg blink-red"></i>`);
+            L.marker([5.8000, 100.3740], {icon: yanIcon}).addTo(map)
+             .bindPopup("<strong>Yan District Clinic</strong><br>Status: <span class='text-red-500'>RED</span><br>Structural Damage. Evacuate.");
+
+            // 4. HSAH (Sg Petani)
+            var unknownIcon = createIcon(`<i class="ph-fill ph-question text-2xl text-gray-400 drop-shadow-lg"></i>`);
+            L.marker([5.6439, 100.4916], {icon: unknownIcon}).addTo(map)
+             .bindPopup("<strong>HSAH (Sg. Petani)</strong><br>Status: Unknown<br>No Contact.");
+
+            // 5. GURUN WAREHOUSE
+            var warehouseIcon = createIcon(`<i class="ph-fill ph-warehouse text-2xl text-amber-500 drop-shadow-lg"></i>`);
+            L.marker([5.8170, 100.4764], {icon: warehouseIcon}).addTo(map)
+             .bindPopup("<strong>Gurun Warehouse</strong><br>Status: Amber<br>Shelving collapsed.");
+
+            // 6. PENDANG LTC
+            var ltcIcon = createIcon(`<i class="ph-fill ph-house-line text-2xl text-gray-400 drop-shadow-lg"></i>`);
+            L.marker([5.9928, 100.4795], {icon: ltcIcon}).addTo(map)
+             .bindPopup("<strong>Pendang LTC</strong><br>Status: Unknown<br>Priority Check.");
+
+            // 7. ROAD BLOCK (Approx between Yan and AS)
+            var roadIcon = createIcon(`<i class="ph-fill ph-warning-octagon text-xl text-orange-500 drop-shadow-lg"></i>`);
+            L.marker([5.9500, 100.3800], {icon: roadIcon}).addTo(map)
+             .bindPopup("<strong>Route K1 Blocked</strong><br>Landslide reported.");
+
+            // Global variable for onclick access
+            window.map = map;
+        });
+    </script>
+</body>
+</html>
